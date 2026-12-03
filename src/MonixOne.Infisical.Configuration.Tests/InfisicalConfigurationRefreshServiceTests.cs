@@ -18,15 +18,23 @@ public sealed class InfisicalConfigurationRefreshServiceTests
         using var service = new InfisicalConfigurationRefreshService(provider, options, logger);
 
         await service.StartAsync(TestContext.Current.CancellationToken);
-        var error = await logger.Error.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var error = await logger.Error.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
         error.ShouldBeOfType<InvalidOperationException>().Message.ShouldContain("no secrets");
         provider.TryGet("Application:Value", out var retained).ShouldBeTrue();
         retained.ShouldBe("preserved");
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = provider.GetReloadToken().RegisterChangeCallback(_ => changed.TrySetResult(), null);
+        using var subscription = provider
+            .GetReloadToken()
+            .RegisterChangeCallback(_ => changed.TrySetResult(), null);
         handler.Secrets = [("Application__Value", "recovered")];
 
-        await changed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await changed.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
         await service.StopAsync(TestContext.Current.CancellationToken);
 
         provider.TryGet("Application:Value", out var updated).ShouldBeTrue();
@@ -45,7 +53,7 @@ public sealed class InfisicalConfigurationRefreshServiceTests
                 entered.TrySetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 return FakeInfisicalHandler.SecretsResponse();
-            }
+            },
         };
         var options = FakeInfisicalHandler.Options();
         options.RefreshInterval = TimeSpan.FromMilliseconds(25);
@@ -53,9 +61,14 @@ public sealed class InfisicalConfigurationRefreshServiceTests
         var logger = new RefreshLogger();
         using var service = new InfisicalConfigurationRefreshService(provider, options, logger);
         await service.StartAsync(TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
 
-        await service.StopAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        await service
+            .StopAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         service.ExecuteTask!.IsCompletedSuccessfully.ShouldBeTrue();
         logger.Error.Task.IsCompleted.ShouldBeFalse();
@@ -64,12 +77,24 @@ public sealed class InfisicalConfigurationRefreshServiceTests
 
     private sealed class RefreshLogger : ILogger<InfisicalConfigurationRefreshService>
     {
-        public TaskCompletionSource<Exception> Error { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public TaskCompletionSource<Exception> Error { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
         {
-            if (logLevel == LogLevel.Error && exception is not null) Error.TrySetResult(exception);
+            if (logLevel == LogLevel.Error && exception is not null)
+                Error.TrySetResult(exception);
         }
     }
 }

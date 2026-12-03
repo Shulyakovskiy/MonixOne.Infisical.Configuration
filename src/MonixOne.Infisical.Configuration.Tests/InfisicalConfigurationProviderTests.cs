@@ -16,14 +16,18 @@ public sealed class InfisicalConfigurationProviderTests
     {
         // Arrange
         using var provider = new InfisicalConfigurationProvider(
-            new InfisicalConfigurationOptions());
+            new InfisicalConfigurationOptions()
+        );
         provider.Set("Application:ExistingSetting", "preserved");
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
         cancellation.Cancel();
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(() =>
-            provider.RefreshAsync(cancellation.Token));
+            provider.RefreshAsync(cancellation.Token)
+        );
 
         // Assert
         provider.TryGet("Application:ExistingSetting", out var value).ShouldBeTrue();
@@ -34,13 +38,19 @@ public sealed class InfisicalConfigurationProviderTests
     public async Task RefreshAsync_UpdatesConfigurationAndOptionsMonitor_WithNewLogin()
     {
         var handler = new FakeInfisicalHandler();
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
-        using var configuration = (ConfigurationRoot)new ConfigurationBuilder().Add(new ProviderSource(provider)).Build();
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
+        using var configuration = (ConfigurationRoot)
+            new ConfigurationBuilder().Add(new ProviderSource(provider)).Build();
         var services = new ServiceCollection();
         services.Configure<ApplicationOptions>(configuration.GetSection("Application"));
         using var serviceProvider = services.BuildServiceProvider();
         var monitor = serviceProvider.GetRequiredService<IOptionsMonitor<ApplicationOptions>>();
-        var initialOptions = serviceProvider.GetRequiredService<IOptions<ApplicationOptions>>().Value;
+        var initialOptions = serviceProvider
+            .GetRequiredService<IOptions<ApplicationOptions>>()
+            .Value;
         var reloadCount = 0;
         using var subscription = monitor.OnChange(_ => reloadCount++);
 
@@ -60,14 +70,23 @@ public sealed class InfisicalConfigurationProviderTests
     [InlineData("host-value", "secret")]
     [InlineData(null, "")]
     [InlineData("host-value", "")]
-    public async Task RefreshAsync_RemovedSecret_RestoresOriginalEnvironment(string? original, string secretValue)
+    public async Task RefreshAsync_RemovedSecret_RestoresOriginalEnvironment(
+        string? original,
+        string secretValue
+    )
     {
         var key = "MONIXONE_INFISICAL_TEST_" + Guid.NewGuid().ToString("N");
         try
         {
             Environment.SetEnvironmentVariable(key, original);
-            var handler = new FakeInfisicalHandler { Secrets = [(key, secretValue), (key + "_KEEP", "initial")] };
-            using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(true), handler);
+            var handler = new FakeInfisicalHandler
+            {
+                Secrets = [(key, secretValue), (key + "_KEEP", "initial")],
+            };
+            using var provider = new InfisicalConfigurationProvider(
+                FakeInfisicalHandler.Options(true),
+                handler
+            );
             await provider.RefreshAsync(TestContext.Current.CancellationToken);
             Environment.GetEnvironmentVariable(key).ShouldBe(secretValue);
             handler.Secrets = [(key + "_KEEP", "updated")];
@@ -77,7 +96,11 @@ public sealed class InfisicalConfigurationProviderTests
             provider.TryGet(key, out _).ShouldBeFalse();
             Environment.GetEnvironmentVariable(key).ShouldBe(original);
         }
-        finally { Environment.SetEnvironmentVariable(key, null); Environment.SetEnvironmentVariable(key + "_KEEP", null); }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+            Environment.SetEnvironmentVariable(key + "_KEEP", null);
+        }
     }
 
     [Fact]
@@ -87,7 +110,10 @@ public sealed class InfisicalConfigurationProviderTests
         try
         {
             var handler = new FakeInfisicalHandler { Secrets = [(key, "secret")] };
-            using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(true), handler);
+            using var provider = new InfisicalConfigurationProvider(
+                FakeInfisicalHandler.Options(true),
+                handler
+            );
             await provider.RefreshAsync(TestContext.Current.CancellationToken);
             Environment.SetEnvironmentVariable(key, "external-change");
             handler.Secrets = [(key + "_NEW", "new-secret")];
@@ -110,12 +136,17 @@ public sealed class InfisicalConfigurationProviderTests
         try
         {
             var handler = new FakeInfisicalHandler { Secrets = [(key, "preserved")] };
-            using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(true), handler);
+            using var provider = new InfisicalConfigurationProvider(
+                FakeInfisicalHandler.Options(true),
+                handler
+            );
             await provider.RefreshAsync(TestContext.Current.CancellationToken);
             var reload = provider.GetReloadToken();
             handler.Secrets = [];
 
-            var exception = await Should.ThrowAsync<InvalidOperationException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken));
+            var exception = await Should.ThrowAsync<InvalidOperationException>(() =>
+                provider.RefreshAsync(TestContext.Current.CancellationToken)
+            );
 
             exception.Message.ShouldContain("no secrets");
             provider.TryGet(key, out var value).ShouldBeTrue();
@@ -123,34 +154,57 @@ public sealed class InfisicalConfigurationProviderTests
             Environment.GetEnvironmentVariable(key).ShouldBe("preserved");
             reload.HasChanged.ShouldBeFalse();
         }
-        finally { Environment.SetEnvironmentVariable(key, null); }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+        }
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RefreshAsync_CancelledDuringHttp_AbortsRequestWithoutPublishing(bool duringLogin)
+    public async Task RefreshAsync_CancelledDuringHttp_AbortsRequestWithoutPublishing(
+        bool duringLogin
+    )
     {
         var handler = new FakeInfisicalHandler();
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
         await provider.RefreshAsync(TestContext.Current.CancellationToken);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var aborted = false;
         async Task<HttpResponseMessage> Block(HttpRequestMessage request, CancellationToken token)
         {
             entered.SetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
-            finally { aborted = token.IsCancellationRequested; }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            finally
+            {
+                aborted = token.IsCancellationRequested;
+            }
             return FakeInfisicalHandler.SecretsResponse(("Application__Value", "unexpected"));
         }
-        if (duringLogin) handler.Login = Block;
-        else handler.List = Block;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        if (duringLogin)
+            handler.Login = Block;
+        else
+            handler.List = Block;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
         var refresh = provider.RefreshAsync(cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
 
         cancellation.Cancel();
-        await Should.ThrowAsync<OperationCanceledException>(() => refresh.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            refresh.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)
+        );
 
         aborted.ShouldBeTrue();
         provider.TryGet("Application:Value", out var value).ShouldBeTrue();
@@ -169,12 +223,22 @@ public sealed class InfisicalConfigurationProviderTests
         var aborted = false;
         handler.List = async (_, token) =>
         {
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
-            finally { aborted = token.IsCancellationRequested; }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            finally
+            {
+                aborted = token.IsCancellationRequested;
+            }
             return FakeInfisicalHandler.SecretsResponse();
         };
 
-        await Should.ThrowAsync<TimeoutException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<TimeoutException>(() =>
+            provider
+                .RefreshAsync(TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken)
+        );
 
         aborted.ShouldBeTrue();
         provider.TryGet("Application:Value", out var value).ShouldBeTrue();
@@ -191,13 +255,20 @@ public sealed class InfisicalConfigurationProviderTests
             failed.TrySetResult();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         };
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
         var refresh = provider.RefreshAsync(cancellation.Token);
         await failed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         cancellation.Cancel();
-        await Should.ThrowAsync<OperationCanceledException>(() => refresh.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            refresh.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)
+        );
 
         handler.ListCount.ShouldBe(1);
     }
@@ -209,10 +280,16 @@ public sealed class InfisicalConfigurationProviderTests
     public async Task RefreshAsync_TransientFailure_RetriesRead(HttpStatusCode status)
     {
         var handler = new FakeInfisicalHandler();
-        handler.List = (_, _) => Task.FromResult(handler.ListCount == 1
-            ? new HttpResponseMessage(status)
-            : FakeInfisicalHandler.SecretsResponse(("Application__Value", "recovered")));
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        handler.List = (_, _) =>
+            Task.FromResult(
+                handler.ListCount == 1
+                    ? new HttpResponseMessage(status)
+                    : FakeInfisicalHandler.SecretsResponse(("Application__Value", "recovered"))
+            );
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
 
         await provider.RefreshAsync(TestContext.Current.CancellationToken);
 
@@ -228,14 +305,23 @@ public sealed class InfisicalConfigurationProviderTests
     public async Task RefreshAsync_Unauthorized_DoesNotRetry(bool duringLogin)
     {
         var handler = new FakeInfisicalHandler();
-        Task<HttpResponseMessage> Unauthorized(HttpRequestMessage request, CancellationToken token) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
-        if (duringLogin) handler.Login = Unauthorized;
-        else handler.List = Unauthorized;
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        Task<HttpResponseMessage> Unauthorized(
+            HttpRequestMessage request,
+            CancellationToken token
+        ) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        if (duringLogin)
+            handler.Login = Unauthorized;
+        else
+            handler.List = Unauthorized;
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
         provider.Set("Application:Value", "preserved");
 
-        await Should.ThrowAsync<HttpRequestException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<HttpRequestException>(() =>
+            provider.RefreshAsync(TestContext.Current.CancellationToken)
+        );
 
         handler.LoginCount.ShouldBe(1);
         handler.ListCount.ShouldBe(duringLogin ? 0 : 1);
@@ -250,11 +336,16 @@ public sealed class InfisicalConfigurationProviderTests
         try
         {
             var handler = new FakeInfisicalHandler { Secrets = [(key + "__Value", "initial")] };
-            using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(true), handler);
+            using var provider = new InfisicalConfigurationProvider(
+                FakeInfisicalHandler.Options(true),
+                handler
+            );
             await provider.RefreshAsync(TestContext.Current.CancellationToken);
             handler.Secrets = [(key + "__Value", "changed"), (key + ":Value", "conflicting")];
 
-            await Should.ThrowAsync<InvalidOperationException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken));
+            await Should.ThrowAsync<InvalidOperationException>(() =>
+                provider.RefreshAsync(TestContext.Current.CancellationToken)
+            );
 
             provider.TryGet(key + ":Value", out var value).ShouldBeTrue();
             value.ShouldBe("initial");
@@ -277,7 +368,10 @@ public sealed class InfisicalConfigurationProviderTests
         var handler = new FakeInfisicalHandler();
         handler.Login = async (request, token) =>
         {
-            using var json = await JsonDocument.ParseAsync(await request.Content!.ReadAsStreamAsync(token), cancellationToken: token);
+            using var json = await JsonDocument.ParseAsync(
+                await request.Content!.ReadAsStreamAsync(token),
+                cancellationToken: token
+            );
             json.RootElement.GetProperty("clientId").GetString().ShouldBe(options.ClientId);
             json.RootElement.GetProperty("clientSecret").GetString().ShouldBe(options.ClientSecret);
             return FakeInfisicalHandler.Json(new { accessToken = "fresh-token" });
@@ -294,15 +388,25 @@ public sealed class InfisicalConfigurationProviderTests
             query["include_imports"].ToString().ShouldBe("true");
             query["viewSecretValue"].ToString().ShouldBe("true");
             query["expandSecretReferences"].ToString().ShouldBe("true");
-            return Task.FromResult(FakeInfisicalHandler.Json(new
-            {
-                secrets = new[] { new { secretKey = "Local", secretValue = "local" } },
-                imports = new[] { new { secrets = new[]
-                {
-                    new { secretKey = "Local", secretValue = "imported-local" },
-                    new { secretKey = "Imported", secretValue = "imported" }
-                } } }
-            }));
+            return Task.FromResult(
+                FakeInfisicalHandler.Json(
+                    new
+                    {
+                        secrets = new[] { new { secretKey = "Local", secretValue = "local" } },
+                        imports = new[]
+                        {
+                            new
+                            {
+                                secrets = new[]
+                                {
+                                    new { secretKey = "Local", secretValue = "imported-local" },
+                                    new { secretKey = "Imported", secretValue = "imported" },
+                                },
+                            },
+                        },
+                    }
+                )
+            );
         };
         using var provider = new InfisicalConfigurationProvider(options, handler);
 
@@ -324,16 +428,28 @@ public sealed class InfisicalConfigurationProviderTests
     {
         var handler = new FakeInfisicalHandler
         {
-            List = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(responseBody, System.Text.Encoding.UTF8, "application/json")
-            })
+            List = (_, _) =>
+                Task.FromResult(
+                    new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            responseBody,
+                            System.Text.Encoding.UTF8,
+                            "application/json"
+                        ),
+                    }
+                ),
         };
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
         provider.Set("Application:Value", "preserved");
         var reload = provider.GetReloadToken();
 
-        await Should.ThrowAsync<InvalidOperationException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            provider.RefreshAsync(TestContext.Current.CancellationToken)
+        );
 
         provider.TryGet("Application:Value", out var value).ShouldBeTrue();
         value.ShouldBe("preserved");
@@ -350,22 +466,33 @@ public sealed class InfisicalConfigurationProviderTests
         var overlapped = false;
         handler.List = async (_, token) =>
         {
-            if (Interlocked.Increment(ref active) != 1) overlapped = true;
+            if (Interlocked.Increment(ref active) != 1)
+                overlapped = true;
             try
             {
                 entered.TrySetResult();
                 await release.Task.WaitAsync(token);
                 return FakeInfisicalHandler.SecretsResponse(("Application__Value", "updated"));
             }
-            finally { Interlocked.Decrement(ref active); }
+            finally
+            {
+                Interlocked.Decrement(ref active);
+            }
         };
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
         var first = provider.RefreshAsync(TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
         var second = provider.RefreshAsync(TestContext.Current.CancellationToken);
 
         release.SetResult();
-        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await Task.WhenAll(first, second)
+            .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
 
         overlapped.ShouldBeFalse();
         handler.LoginCount.ShouldBe(2);
@@ -383,18 +510,30 @@ public sealed class InfisicalConfigurationProviderTests
                 entered.SetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 return FakeInfisicalHandler.SecretsResponse();
-            }
+            },
         };
-        using var provider = new InfisicalConfigurationProvider(FakeInfisicalHandler.Options(), handler);
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
         var first = provider.RefreshAsync(TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(
+            TimeSpan.FromSeconds(3),
+            TestContext.Current.CancellationToken
+        );
         var second = provider.RefreshAsync(TestContext.Current.CancellationToken);
 
         provider.Dispose();
 
-        await Should.ThrowAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
-        await Should.ThrowAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
-        await Should.ThrowAsync<ObjectDisposedException>(() => provider.RefreshAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            first.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)
+        );
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            second.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)
+        );
+        await Should.ThrowAsync<ObjectDisposedException>(() =>
+            provider.RefreshAsync(TestContext.Current.CancellationToken)
+        );
     }
 
     public sealed class ApplicationOptions
@@ -402,7 +541,8 @@ public sealed class InfisicalConfigurationProviderTests
         public string? Value { get; set; }
     }
 
-    private sealed class ProviderSource(InfisicalConfigurationProvider provider) : IConfigurationSource
+    private sealed class ProviderSource(InfisicalConfigurationProvider provider)
+        : IConfigurationSource
     {
         public IConfigurationProvider Build(IConfigurationBuilder builder) => provider;
     }

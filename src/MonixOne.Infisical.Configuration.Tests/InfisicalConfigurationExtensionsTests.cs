@@ -28,7 +28,7 @@ public sealed class InfisicalConfigurationExtensionsTests
             ["Infisical:SecretPath"] = "/",
             ["Infisical:RefreshIntervalSeconds"] = "86400",
             ["Infisical:Url"] = "http://infisical01.infra.home.arpa:8888",
-            ["Infisical:Recursive"] = "false"
+            ["Infisical:Recursive"] = "false",
         };
 
         // Act
@@ -52,10 +52,7 @@ public sealed class InfisicalConfigurationExtensionsTests
     {
         // Arrange
         var services = new ServiceCollection();
-        var configuration = new ConfigurationManager
-        {
-            ["Infisical:Enabled"] = "false"
-        };
+        var configuration = new ConfigurationManager { ["Infisical:Enabled"] = "false" };
         configuration["Application:ExistingSetting"] = "preserved";
         var initialSourceCount = configuration.Sources.Count;
         var initialServiceCount = services.Count;
@@ -79,7 +76,8 @@ public sealed class InfisicalConfigurationExtensionsTests
             (ClientSecretVariable, null),
             (ProjectIdVariable, null),
             (EnvironmentVariable, null),
-            (RefreshIntervalVariable, "0"));
+            (RefreshIntervalVariable, "0")
+        );
         var services = new ServiceCollection();
         var configuration = new ConfigurationManager();
         configuration["Application:ExistingSetting"] = "preserved";
@@ -87,11 +85,14 @@ public sealed class InfisicalConfigurationExtensionsTests
         var initialServiceCount = services.Count;
 
         // Act
-        var returnedServices = services.AddInfisical(configuration, options =>
-        {
-            options.Enabled = false;
-            ConfigureEnvironmentVariableNames(options);
-        });
+        var returnedServices = services.AddInfisical(
+            configuration,
+            options =>
+            {
+                options.Enabled = false;
+                ConfigureEnvironmentVariableNames(options);
+            }
+        );
 
         // Assert
         returnedServices.ShouldBeSameAs(services);
@@ -108,14 +109,16 @@ public sealed class InfisicalConfigurationExtensionsTests
             (ClientIdVariable, null),
             (ClientSecretVariable, null),
             (ProjectIdVariable, null),
-            (EnvironmentVariable, null));
+            (EnvironmentVariable, null)
+        );
         var services = new ServiceCollection();
         var configuration = new ConfigurationManager();
         var initialSourceCount = configuration.Sources.Count;
 
         // Act
         var exception = Should.Throw<InvalidOperationException>(() =>
-            services.AddInfisical(configuration, ConfigureEnvironmentVariableNames));
+            services.AddInfisical(configuration, ConfigureEnvironmentVariableNames)
+        );
 
         // Assert
         exception.Message.ShouldContain(ClientIdVariable);
@@ -134,14 +137,16 @@ public sealed class InfisicalConfigurationExtensionsTests
             (ClientSecretVariable, "client-secret"),
             (ProjectIdVariable, "project-id"),
             (EnvironmentVariable, "development"),
-            (RefreshIntervalVariable, "0"));
+            (RefreshIntervalVariable, "0")
+        );
         var services = new ServiceCollection();
         var configuration = new ConfigurationManager();
         var initialSourceCount = configuration.Sources.Count;
 
         // Act
         var exception = Should.Throw<InvalidOperationException>(() =>
-            services.AddInfisical(configuration, ConfigureEnvironmentVariableNames));
+            services.AddInfisical(configuration, ConfigureEnvironmentVariableNames)
+        );
 
         // Assert
         exception.Message.ShouldContain(RefreshIntervalVariable);
@@ -159,15 +164,19 @@ public sealed class InfisicalConfigurationExtensionsTests
 
         // Act
         var exception = Should.Throw<InvalidOperationException>(() =>
-            services.AddInfisical(configuration, options =>
-            {
-                ConfigureEnvironmentVariableNames(options);
-                options.ClientId = "client-id";
-                options.ClientSecret = "client-secret";
-                options.ProjectId = "project-id";
-                options.EnvironmentSlug = "development";
-                options.RefreshInterval = TimeSpan.Zero;
-            }));
+            services.AddInfisical(
+                configuration,
+                options =>
+                {
+                    ConfigureEnvironmentVariableNames(options);
+                    options.ClientId = "client-id";
+                    options.ClientSecret = "client-secret";
+                    options.ProjectId = "project-id";
+                    options.EnvironmentSlug = "development";
+                    options.RefreshInterval = TimeSpan.Zero;
+                }
+            )
+        );
 
         // Assert
         exception.Message.ShouldContain("refresh interval must be positive");
@@ -187,13 +196,19 @@ public sealed class InfisicalConfigurationExtensionsTests
     public void CreateOptions_ExplicitInterval_OverridesSectionSecondsAndInvalidEnvironment()
     {
         using var environment = new EnvironmentVariableScope((RefreshIntervalVariable, "invalid"));
-        var configuration = new ConfigurationManager { ["Infisical:RefreshIntervalSeconds"] = "86400" };
-
-        var options = InfisicalConfigurationExtensions.CreateOptions(configuration, options =>
+        var configuration = new ConfigurationManager
         {
-            ConfigureEnvironmentVariableNames(options);
-            options.RefreshInterval = TimeSpan.FromHours(1);
-        });
+            ["Infisical:RefreshIntervalSeconds"] = "86400",
+        };
+
+        var options = InfisicalConfigurationExtensions.CreateOptions(
+            configuration,
+            options =>
+            {
+                ConfigureEnvironmentVariableNames(options);
+                options.RefreshInterval = TimeSpan.FromHours(1);
+            }
+        );
         options.ApplyEnvironmentDefaults();
 
         options.RefreshInterval.ShouldBe(TimeSpan.FromHours(1));
@@ -203,10 +218,15 @@ public sealed class InfisicalConfigurationExtensionsTests
     [Fact]
     public void CreateOptions_ExplicitSeconds_OverrideSectionInterval()
     {
-        var configuration = new ConfigurationManager { ["Infisical:RefreshInterval"] = "1.00:00:00" };
+        var configuration = new ConfigurationManager
+        {
+            ["Infisical:RefreshInterval"] = "1.00:00:00",
+        };
 
-        var options = InfisicalConfigurationExtensions.CreateOptions(configuration, options =>
-            options.RefreshIntervalSeconds = 3600);
+        var options = InfisicalConfigurationExtensions.CreateOptions(
+            configuration,
+            options => options.RefreshIntervalSeconds = 3600
+        );
         options.ApplyEnvironmentDefaults();
 
         options.RefreshInterval.ShouldBe(TimeSpan.FromHours(1));
@@ -216,8 +236,14 @@ public sealed class InfisicalConfigurationExtensionsTests
     public void CreateOptions_SectionSeconds_TakePriorityOverEnvironment()
     {
         using var environment = new EnvironmentVariableScope((RefreshIntervalVariable, "86400"));
-        var configuration = new ConfigurationManager { ["Infisical:RefreshIntervalSeconds"] = "3600" };
-        var options = InfisicalConfigurationExtensions.CreateOptions(configuration, ConfigureEnvironmentVariableNames);
+        var configuration = new ConfigurationManager
+        {
+            ["Infisical:RefreshIntervalSeconds"] = "3600",
+        };
+        var options = InfisicalConfigurationExtensions.CreateOptions(
+            configuration,
+            ConfigureEnvironmentVariableNames
+        );
 
         options.ApplyEnvironmentDefaults();
 
@@ -229,12 +255,18 @@ public sealed class InfisicalConfigurationExtensionsTests
     {
         using var environment = new EnvironmentVariableScope((RefreshIntervalVariable, null));
         var configuration = new ConfigurationManager();
-        var defaults = InfisicalConfigurationExtensions.CreateOptions(configuration, ConfigureEnvironmentVariableNames);
+        var defaults = InfisicalConfigurationExtensions.CreateOptions(
+            configuration,
+            ConfigureEnvironmentVariableNames
+        );
         defaults.ApplyEnvironmentDefaults();
         defaults.RefreshInterval.ShouldBe(TimeSpan.FromHours(1));
         Environment.SetEnvironmentVariable(RefreshIntervalVariable, "7200");
 
-        var configured = InfisicalConfigurationExtensions.CreateOptions(configuration, ConfigureEnvironmentVariableNames);
+        var configured = InfisicalConfigurationExtensions.CreateOptions(
+            configuration,
+            ConfigureEnvironmentVariableNames
+        );
         configured.ApplyEnvironmentDefaults();
 
         configured.RefreshInterval.ShouldBe(TimeSpan.FromHours(2));
@@ -249,11 +281,15 @@ public sealed class InfisicalConfigurationExtensionsTests
         sectionOptions.ApplyEnvironmentDefaults();
         sectionOptions.Recursive.ShouldBeFalse();
 
-        var delegateOptions = InfisicalConfigurationExtensions.CreateOptions(new ConfigurationManager(),
-            options => options.Recursive = false);
+        var delegateOptions = InfisicalConfigurationExtensions.CreateOptions(
+            new ConfigurationManager(),
+            options => options.Recursive = false
+        );
         delegateOptions.ApplyEnvironmentDefaults();
         delegateOptions.Recursive.ShouldBeFalse();
-        var environmentOptions = InfisicalConfigurationExtensions.CreateOptions(new ConfigurationManager());
+        var environmentOptions = InfisicalConfigurationExtensions.CreateOptions(
+            new ConfigurationManager()
+        );
         environmentOptions.ApplyEnvironmentDefaults();
         environmentOptions.Recursive.ShouldBeTrue();
     }
@@ -264,7 +300,9 @@ public sealed class InfisicalConfigurationExtensionsTests
         var options = FakeInfisicalHandler.Options();
         options.RefreshInterval = TimeSpan.FromDays(50);
 
-        Should.Throw<InvalidOperationException>(options.Validate).Message.ShouldContain("refresh interval");
+        Should
+            .Throw<InvalidOperationException>(options.Validate)
+            .Message.ShouldContain("refresh interval");
     }
 
     [Theory]
@@ -276,7 +314,9 @@ public sealed class InfisicalConfigurationExtensionsTests
         var options = FakeInfisicalHandler.Options();
         options.RefreshTimeout = TimeSpan.FromMilliseconds(milliseconds);
 
-        Should.Throw<InvalidOperationException>(options.Validate).Message.ShouldContain("refresh timeout");
+        Should
+            .Throw<InvalidOperationException>(options.Validate)
+            .Message.ShouldContain("refresh timeout");
     }
 
     /// <summary>

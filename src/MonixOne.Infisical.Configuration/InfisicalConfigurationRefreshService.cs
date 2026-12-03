@@ -6,7 +6,8 @@ namespace MonixOne.Infisical.Configuration;
 internal sealed class InfisicalConfigurationRefreshService(
     InfisicalConfigurationProvider provider,
     InfisicalConfigurationOptions options,
-    ILogger<InfisicalConfigurationRefreshService> logger) : BackgroundService
+    ILogger<InfisicalConfigurationRefreshService> logger
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

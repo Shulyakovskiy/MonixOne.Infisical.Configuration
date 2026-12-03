@@ -12,7 +12,8 @@ public static class InfisicalConfigurationExtensions
     public static IServiceCollection AddInfisical(
         this IServiceCollection services,
         IConfigurationManager configuration,
-        Action<InfisicalConfigurationOptions>? configure = null)
+        Action<InfisicalConfigurationOptions>? configure = null
+    )
     {
         var options = CreateOptions(configuration, configure);
 
@@ -29,7 +30,9 @@ public static class InfisicalConfigurationExtensions
 
         if (source.Provider is null)
         {
-            throw new InvalidOperationException("Infisical configuration provider was not created.");
+            throw new InvalidOperationException(
+                "Infisical configuration provider was not created."
+            );
         }
 
         services.AddSingleton(options);
@@ -41,7 +44,8 @@ public static class InfisicalConfigurationExtensions
 
     internal static InfisicalConfigurationOptions CreateOptions(
         IConfiguration configuration,
-        Action<InfisicalConfigurationOptions>? configure = null)
+        Action<InfisicalConfigurationOptions>? configure = null
+    )
     {
         var options = new InfisicalConfigurationOptions();
         configuration
@@ -53,8 +57,8 @@ public static class InfisicalConfigurationExtensions
     }
 }
 
-internal sealed class InfisicalConfigurationSource(
-    InfisicalConfigurationOptions options) : IConfigurationSource
+internal sealed class InfisicalConfigurationSource(InfisicalConfigurationOptions options)
+    : IConfigurationSource
 {
     public InfisicalConfigurationProvider? Provider { get; private set; }
 
