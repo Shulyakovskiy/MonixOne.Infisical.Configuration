@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,7 +13,7 @@
     <Title>MonixOne.Infisical.Configuration</Title>
     <Authors>Shulyakovsky.E</Authors>
     <Copyright>MonixOne</Copyright>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <PackageProjectUrl>https://github.com/Shulyakovskiy/SEA.Infisical.Configuration</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Shulyakovskiy/SEA.Infisical.Configuration</RepositoryUrl>
   </PropertyGroup>
@@ -31,5 +30,4 @@
   <ItemGroup>
     <Folder Include="artifacts\nuget\" />
   </ItemGroup>
-
 </Project>

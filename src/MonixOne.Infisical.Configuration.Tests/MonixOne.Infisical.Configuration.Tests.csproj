@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -15,5 +14,4 @@
   <ItemGroup>
     <ProjectReference Include="..\MonixOne.Infisical.Configuration\MonixOne.Infisical.Configuration.csproj" />
   </ItemGroup>
-
 </Project>

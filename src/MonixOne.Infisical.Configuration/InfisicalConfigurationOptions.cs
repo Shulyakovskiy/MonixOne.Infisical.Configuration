@@ -115,8 +115,13 @@ public sealed class InfisicalConfigurationOptions
         SecretPath = ValueOrCurrent(SecretPath, SecretPathEnvironmentVariable);
         Url = ValueOrCurrentNullable(Url, UrlEnvironmentVariable);
 
-        if (!_recursiveConfigured
-            && bool.TryParse(Environment.GetEnvironmentVariable(RecursiveEnvironmentVariable), out var recursive))
+        if (
+            !_recursiveConfigured
+            && bool.TryParse(
+                Environment.GetEnvironmentVariable(RecursiveEnvironmentVariable),
+                out var recursive
+            )
+        )
         {
             _recursive = recursive;
         }
@@ -124,20 +129,25 @@ public sealed class InfisicalConfigurationOptions
         if (!_refreshIntervalConfigured)
         {
             var refreshIntervalSeconds = Environment.GetEnvironmentVariable(
-                RefreshIntervalSecondsEnvironmentVariable);
+                RefreshIntervalSecondsEnvironmentVariable
+            );
 
             if (!string.IsNullOrWhiteSpace(refreshIntervalSeconds))
             {
-                if (!long.TryParse(
+                if (
+                    !long.TryParse(
                         refreshIntervalSeconds,
                         NumberStyles.None,
                         CultureInfo.InvariantCulture,
-                        out var environmentSeconds)
+                        out var environmentSeconds
+                    )
                     || environmentSeconds <= 0
-                    || environmentSeconds > (long)TimeSpan.MaxValue.TotalSeconds)
+                    || environmentSeconds > (long)TimeSpan.MaxValue.TotalSeconds
+                )
                 {
                     throw new InvalidOperationException(
-                        $"{RefreshIntervalSecondsEnvironmentVariable} must be a positive integer number of seconds.");
+                        $"{RefreshIntervalSecondsEnvironmentVariable} must be a positive integer number of seconds."
+                    );
                 }
 
                 RefreshIntervalSeconds = environmentSeconds;
@@ -149,7 +159,8 @@ public sealed class InfisicalConfigurationOptions
             if (seconds <= 0 || seconds > (long)TimeSpan.MaxValue.TotalSeconds)
             {
                 throw new InvalidOperationException(
-                    $"{ConfigurationSectionName}:RefreshIntervalSeconds must be a positive integer number of seconds.");
+                    $"{ConfigurationSectionName}:RefreshIntervalSeconds must be a positive integer number of seconds."
+                );
             }
 
             _refreshInterval = TimeSpan.FromSeconds(seconds);
@@ -159,12 +170,12 @@ public sealed class InfisicalConfigurationOptions
     internal void Validate()
     {
         var missingVariables = new[]
-            {
-                (Name: ClientIdEnvironmentVariable, Value: ClientId),
-                (Name: ClientSecretEnvironmentVariable, Value: ClientSecret),
-                (Name: ProjectIdEnvironmentVariable, Value: ProjectId),
-                (Name: EnvironmentSlugEnvironmentVariable, Value: EnvironmentSlug)
-            }
+        {
+            (Name: ClientIdEnvironmentVariable, Value: ClientId),
+            (Name: ClientSecretEnvironmentVariable, Value: ClientSecret),
+            (Name: ProjectIdEnvironmentVariable, Value: ProjectId),
+            (Name: EnvironmentSlugEnvironmentVariable, Value: EnvironmentSlug),
+        }
             .Where(variable => string.IsNullOrWhiteSpace(variable.Value))
             .Select(variable => variable.Name)
             .ToArray();
@@ -172,7 +183,8 @@ public sealed class InfisicalConfigurationOptions
         if (missingVariables.Length > 0)
         {
             throw new InvalidOperationException(
-                $"Missing required Infisical settings: {string.Join(", ", missingVariables)}.");
+                $"Missing required Infisical settings: {string.Join(", ", missingVariables)}."
+            );
         }
 
         if (string.IsNullOrWhiteSpace(SecretPath))
@@ -184,13 +196,15 @@ public sealed class InfisicalConfigurationOptions
         if (RefreshInterval < TimeSpan.FromMilliseconds(1) || RefreshInterval > maximumTimerPeriod)
         {
             throw new InvalidOperationException(
-                "Infisical refresh interval must be positive and between 1 and 4294967294 milliseconds.");
+                "Infisical refresh interval must be positive and between 1 and 4294967294 milliseconds."
+            );
         }
 
         if (RefreshTimeout < TimeSpan.FromMilliseconds(1) || RefreshTimeout > maximumTimerPeriod)
         {
             throw new InvalidOperationException(
-                "Infisical refresh timeout must be between 1 and 4294967294 milliseconds.");
+                "Infisical refresh timeout must be between 1 and 4294967294 milliseconds."
+            );
         }
     }
 

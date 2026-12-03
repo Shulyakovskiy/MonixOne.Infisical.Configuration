@@ -14,21 +14,26 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly Dictionary<string, EnvironmentValue> _environmentValues = new(
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+    );
     private int _disposed;
 
     public InfisicalConfigurationProvider(InfisicalConfigurationOptions options)
-        : this(options, new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
-    {
-    }
+        : this(
+            options,
+            new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) }
+        ) { }
 
-    internal InfisicalConfigurationProvider(InfisicalConfigurationOptions options, HttpMessageHandler handler)
+    internal InfisicalConfigurationProvider(
+        InfisicalConfigurationOptions options,
+        HttpMessageHandler handler
+    )
     {
         _options = options;
         _httpClient = new HttpClient(handler)
         {
             BaseAddress = CreateBaseAddress(options.Url),
-            Timeout = Timeout.InfiniteTimeSpan
+            Timeout = Timeout.InfiniteTimeSpan,
         };
         _httpClient.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         _client = new InfisicalSecretsClient(_httpClient);
@@ -40,37 +45,69 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         using var refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken, _disposeCancellation.Token);
+            cancellationToken,
+            _disposeCancellation.Token
+        );
         await _refreshLock.WaitAsync(refreshCancellation.Token).ConfigureAwait(false);
 
         try
         {
             refreshCancellation.CancelAfter(_options.RefreshTimeout);
-            var secrets = await _client.FetchAsync(_options, refreshCancellation.Token).ConfigureAwait(false);
+            var secrets = await _client
+                .FetchAsync(_options, refreshCancellation.Token)
+                .ConfigureAwait(false);
             if (secrets.Length == 0)
             {
-                throw new InvalidOperationException(
-                    "Infisical returned no secrets. The last successfully loaded configuration is retained.");
+                throw new InfisicalConfigurationDiagnosticException(
+                    "ValidateResponse",
+                    [
+                        new(
+                            "Infisical returned no secrets. The last successfully loaded configuration is retained."
+                        ),
+                    ]
+                );
             }
 
-            var configurationData = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            var processEnvironmentData = new Dictionary<string, string>(_environmentValues.Comparer);
+            var configurationData = new Dictionary<string, string?>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            var processEnvironmentData = new Dictionary<string, string>(
+                _environmentValues.Comparer
+            );
             foreach (var secret in secrets)
             {
-                if (string.IsNullOrEmpty(secret.SecretKey) || secret.SecretValue is null
-                    || secret.SecretKey.Contains('\0') || secret.SecretKey.Contains('=')
-                    || secret.SecretValue.Contains('\0'))
+                if (
+                    string.IsNullOrEmpty(secret.SecretKey)
+                    || secret.SecretKey.Contains('\0')
+                    || secret.SecretKey.Contains('=')
+                )
                 {
-                    throw new InvalidOperationException("Infisical returned an invalid secret key or value.");
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        secret.SecretKey,
+                        secret.SecretValue,
+                        "The secret key is missing or contains '=' or NUL."
+                    );
                 }
 
-                var configurationKey = secret.SecretKey.Replace(
-                    "__", ConfigurationPath.KeyDelimiter, StringComparison.Ordinal);
+                var configurationKey = NormalizeKey(secret.SecretKey);
+                if (secret.SecretValue is null || secret.SecretValue.Contains('\0'))
+                {
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        configurationKey,
+                        secret.SecretValue,
+                        secret.SecretValue is null
+                            ? "The secret value is missing."
+                            : "The secret value contains NUL."
+                    );
+                }
+
                 if (!configurationData.TryAdd(configurationKey, secret.SecretValue))
                 {
-                    throw new InvalidOperationException(
-                        $"Infisical returned duplicate configuration key '{configurationKey}'. " +
-                        "Use unique secret keys or disable recursive loading.");
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        configurationKey,
+                        secret.SecretValue,
+                        "Duplicate configuration key after normalization. Use unique secret keys or disable recursive loading."
+                    );
                 }
 
                 processEnvironmentData.Add(secret.SecretKey, secret.SecretValue);
@@ -85,19 +122,39 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
             }
 
             Data = configurationData;
-            OnReload();
+            try
+            {
+                OnReload();
+            }
+            catch (Exception exception)
+            {
+                var incoming = processEnvironmentData.ToDictionary(
+                    secret => NormalizeKey(secret.Key),
+                    secret => secret.Value,
+                    StringComparer.OrdinalIgnoreCase
+                );
+                throw InfisicalConfigurationDiagnostics.ReloadFailed(exception, incoming);
+            }
         }
-        catch (OperationCanceledException exception) when (
-            refreshCancellation.IsCancellationRequested
-            && !cancellationToken.IsCancellationRequested && !_disposeCancellation.IsCancellationRequested)
+        catch (OperationCanceledException exception)
+            when (refreshCancellation.IsCancellationRequested
+                && !cancellationToken.IsCancellationRequested
+                && !_disposeCancellation.IsCancellationRequested
+            )
         {
-            throw new TimeoutException($"Infisical configuration refresh exceeded {_options.RefreshTimeout}.", exception);
+            throw new TimeoutException(
+                $"Infisical configuration refresh exceeded {_options.RefreshTimeout}.",
+                exception
+            );
         }
         finally
         {
             _refreshLock.Release();
         }
     }
+
+    private static string NormalizeKey(string key) =>
+        key.Replace("__", ConfigurationPath.KeyDelimiter, StringComparison.Ordinal);
 
     private void UpdateProcessEnvironment(Dictionary<string, string> values)
     {
@@ -109,18 +166,28 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
             {
                 var previous = Environment.GetEnvironmentVariable(key);
                 previousValues.Add(key, previous);
-                var original = _environmentValues.TryGetValue(key, out var owned)
-                    && previous == owned.AppliedValue ? owned.OriginalValue : previous;
+                var original =
+                    _environmentValues.TryGetValue(key, out var owned)
+                    && previous == owned.AppliedValue
+                        ? owned.OriginalValue
+                        : previous;
                 Environment.SetEnvironmentVariable(key, value, EnvironmentVariableTarget.Process);
                 nextOwnership.Add(key, new EnvironmentValue(original, value));
             }
 
             foreach (var (key, owned) in _environmentValues)
             {
-                if (!values.ContainsKey(key) && Environment.GetEnvironmentVariable(key) == owned.AppliedValue)
+                if (
+                    !values.ContainsKey(key)
+                    && Environment.GetEnvironmentVariable(key) == owned.AppliedValue
+                )
                 {
                     previousValues.Add(key, owned.AppliedValue);
-                    Environment.SetEnvironmentVariable(key, owned.OriginalValue, EnvironmentVariableTarget.Process);
+                    Environment.SetEnvironmentVariable(
+                        key,
+                        owned.OriginalValue,
+                        EnvironmentVariableTarget.Process
+                    );
                 }
             }
         }
@@ -128,7 +195,11 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
         {
             foreach (var (key, previous) in previousValues)
             {
-                Environment.SetEnvironmentVariable(key, previous, EnvironmentVariableTarget.Process);
+                Environment.SetEnvironmentVariable(
+                    key,
+                    previous,
+                    EnvironmentVariableTarget.Process
+                );
             }
 
             throw;
