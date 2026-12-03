@@ -65,6 +65,34 @@ public sealed class InfisicalConfigurationProviderTests
         handler.ListCount.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task RefreshAsync_OptionsBindingFailure_ReportsKeyWithoutValue()
+    {
+        const string invalidValue = "wrong-input-123";
+        var handler = new FakeInfisicalHandler { Secrets = [("Application__Count", "1")] };
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
+        using var configuration = new ConfigurationRoot([provider]);
+        var services = new ServiceCollection();
+        services.Configure<ApplicationOptions>(configuration.GetSection("Application"));
+        using var serviceProvider = services.BuildServiceProvider();
+        var monitor = serviceProvider.GetRequiredService<IOptionsMonitor<ApplicationOptions>>();
+        monitor.CurrentValue.Count.ShouldBe(1);
+        handler.Secrets = [("Application__Count", invalidValue)];
+
+        var failure = await Should.ThrowAsync<InfisicalConfigurationDiagnosticException>(() =>
+            provider.RefreshAsync(TestContext.Current.CancellationToken)
+        );
+
+        failure.Stage.ShouldBe("OnReload");
+        failure.Message.ShouldContain("Configuration binding failed.");
+        failure.Message.ShouldContain("\"Application:Count\"");
+        failure.Message.ShouldContain("Incoming value: ********… (length=15).");
+        failure.ToString().ShouldNotContain(invalidValue);
+    }
+
     [Theory]
     [InlineData(null, "secret")]
     [InlineData("host-value", "secret")]
@@ -343,10 +371,14 @@ public sealed class InfisicalConfigurationProviderTests
             await provider.RefreshAsync(TestContext.Current.CancellationToken);
             handler.Secrets = [(key + "__Value", "changed"), (key + ":Value", "conflicting")];
 
-            await Should.ThrowAsync<InvalidOperationException>(() =>
+            var failure = await Should.ThrowAsync<InfisicalConfigurationDiagnosticException>(() =>
                 provider.RefreshAsync(TestContext.Current.CancellationToken)
             );
 
+            failure.Stage.ShouldBe("ValidateResponse");
+            failure.Message.ShouldContain($"\"{key}:Value\"");
+            failure.Message.ShouldContain("Incoming value: ********… (length=11).");
+            failure.ToString().ShouldNotContain("conflicting");
             provider.TryGet(key + ":Value", out var value).ShouldBeTrue();
             value.ShouldBe("initial");
             Environment.GetEnvironmentVariable(key + "__Value").ShouldBe("initial");
@@ -457,6 +489,31 @@ public sealed class InfisicalConfigurationProviderTests
     }
 
     [Fact]
+    public async Task RefreshAsync_SecretWithNullCharacter_ReportsKeyAndMaskedValue()
+    {
+        const string invalidValue = "secret\0text";
+        var handler = new FakeInfisicalHandler { Secrets = [("App__Key", invalidValue)] };
+        using var provider = new InfisicalConfigurationProvider(
+            FakeInfisicalHandler.Options(),
+            handler
+        );
+        provider.Set("App:Key", "preserved");
+
+        var failure = await Should.ThrowAsync<InfisicalConfigurationDiagnosticException>(() =>
+            provider.RefreshAsync(TestContext.Current.CancellationToken)
+        );
+
+        failure.Stage.ShouldBe("ValidateResponse");
+        failure.Message.ShouldContain(
+            "The secret value contains NUL. Configuration key \"App:Key\"."
+        );
+        failure.Message.ShouldContain("Incoming value: ********… (length=11).");
+        failure.ToString().ShouldNotContain(invalidValue);
+        provider.TryGet("App:Key", out var value).ShouldBeTrue();
+        value.ShouldBe("preserved");
+    }
+
+    [Fact]
     public async Task RefreshAsync_ConcurrentCalls_AreSerialized()
     {
         var handler = new FakeInfisicalHandler();
@@ -539,6 +596,7 @@ public sealed class InfisicalConfigurationProviderTests
     public sealed class ApplicationOptions
     {
         public string? Value { get; set; }
+        public int Count { get; set; }
     }
 
     private sealed class ProviderSource(InfisicalConfigurationProvider provider)

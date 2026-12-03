@@ -58,8 +58,13 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
                 .ConfigureAwait(false);
             if (secrets.Length == 0)
             {
-                throw new InvalidOperationException(
-                    "Infisical returned no secrets. The last successfully loaded configuration is retained."
+                throw new InfisicalConfigurationDiagnosticException(
+                    "ValidateResponse",
+                    [
+                        new(
+                            "Infisical returned no secrets. The last successfully loaded configuration is retained."
+                        ),
+                    ]
                 );
             }
 
@@ -73,27 +78,35 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
             {
                 if (
                     string.IsNullOrEmpty(secret.SecretKey)
-                    || secret.SecretValue is null
                     || secret.SecretKey.Contains('\0')
                     || secret.SecretKey.Contains('=')
-                    || secret.SecretValue.Contains('\0')
                 )
                 {
-                    throw new InvalidOperationException(
-                        "Infisical returned an invalid secret key or value."
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        secret.SecretKey,
+                        secret.SecretValue,
+                        "The secret key is missing or contains '=' or NUL."
                     );
                 }
 
-                var configurationKey = secret.SecretKey.Replace(
-                    "__",
-                    ConfigurationPath.KeyDelimiter,
-                    StringComparison.Ordinal
-                );
+                var configurationKey = NormalizeKey(secret.SecretKey);
+                if (secret.SecretValue is null || secret.SecretValue.Contains('\0'))
+                {
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        configurationKey,
+                        secret.SecretValue,
+                        secret.SecretValue is null
+                            ? "The secret value is missing."
+                            : "The secret value contains NUL."
+                    );
+                }
+
                 if (!configurationData.TryAdd(configurationKey, secret.SecretValue))
                 {
-                    throw new InvalidOperationException(
-                        $"Infisical returned duplicate configuration key '{configurationKey}'. "
-                            + "Use unique secret keys or disable recursive loading."
+                    throw InfisicalConfigurationDiagnostics.InvalidSecret(
+                        configurationKey,
+                        secret.SecretValue,
+                        "Duplicate configuration key after normalization. Use unique secret keys or disable recursive loading."
                     );
                 }
 
@@ -109,7 +122,19 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
             }
 
             Data = configurationData;
-            OnReload();
+            try
+            {
+                OnReload();
+            }
+            catch (Exception exception)
+            {
+                var incoming = processEnvironmentData.ToDictionary(
+                    secret => NormalizeKey(secret.Key),
+                    secret => secret.Value,
+                    StringComparer.OrdinalIgnoreCase
+                );
+                throw InfisicalConfigurationDiagnostics.ReloadFailed(exception, incoming);
+            }
         }
         catch (OperationCanceledException exception)
             when (refreshCancellation.IsCancellationRequested
@@ -127,6 +152,9 @@ public sealed class InfisicalConfigurationProvider : ConfigurationProvider, IDis
             _refreshLock.Release();
         }
     }
+
+    private static string NormalizeKey(string key) =>
+        key.Replace("__", ConfigurationPath.KeyDelimiter, StringComparison.Ordinal);
 
     private void UpdateProcessEnvironment(Dictionary<string, string> values)
     {
