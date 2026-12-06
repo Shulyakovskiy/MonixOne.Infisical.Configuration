@@ -22,58 +22,50 @@ public sealed class InfisicalHttpCancellationTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var aborted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var lists = 0;
-        api.MapPost(
-            "/api/v1/auth/universal-auth/login",
-            () => Results.Json(new { accessToken = "test-token" })
+        api.MapPost("/api/v1/auth/universal-auth/login", () =>
+            Results.Json(new { accessToken = "test-token" })
         );
-        api.MapGet(
-            "/api/v3/secrets/raw",
-            async (HttpContext context) =>
+        api.MapGet("/api/v3/secrets/raw", async (HttpContext context) =>
+        {
+            if (Interlocked.Increment(ref lists) == 1)
             {
-                if (Interlocked.Increment(ref lists) == 1)
-                {
-                    await context.Response.WriteAsJsonAsync(
-                        new
+                await context.Response.WriteAsJsonAsync(
+                    new
+                    {
+                        secrets = new[]
                         {
-                            secrets = new[]
-                            {
-                                new { secretKey = "Application__Value", secretValue = "preserved" },
-                            },
+                            new { secretKey = "Application__Value", secretValue = "preserved" },
                         },
-                        cancellationToken: context.RequestAborted
-                    );
-                    return;
-                }
-
-                entered.TrySetResult();
-                try
-                {
-                    await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
-                }
-                catch (OperationCanceledException)
-                    when (context.RequestAborted.IsCancellationRequested)
-                {
-                    aborted.TrySetResult();
-                }
+                    },
+                    cancellationToken: context.RequestAborted
+                );
+                return;
             }
-        );
+
+            entered.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                aborted.TrySetResult();
+            }
+        });
         await api.StartAsync(TestContext.Current.CancellationToken);
         using var configuration = new ConfigurationManager();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfisical(
-            configuration,
-            options =>
-            {
-                options.ClientId = "test-client-id";
-                options.ClientSecret = "test-client-secret";
-                options.ProjectId = "test-project-id";
-                options.EnvironmentSlug = "dev";
-                options.Url = api.Urls.Single();
-                options.SetProcessEnvironment = false;
-                options.RefreshInterval = TimeSpan.FromMilliseconds(25);
-            }
-        );
+        services.AddInfisical(configuration, options =>
+        {
+            options.ClientId = "test-client-id";
+            options.ClientSecret = "test-client-secret";
+            options.ProjectId = "test-project-id";
+            options.EnvironmentSlug = "dev";
+            options.Url = api.Urls.Single();
+            options.SetProcessEnvironment = false;
+            options.RefreshInterval = TimeSpan.FromMilliseconds(25);
+        });
         using var serviceProvider = services.BuildServiceProvider();
         var refreshService = serviceProvider.GetServices<IHostedService>().Single();
         await refreshService.StartAsync(TestContext.Current.CancellationToken);
